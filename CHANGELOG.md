@@ -33,6 +33,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     preview-first rule and what to do when the changelog roll-over pull request is not
     opened.
 
+### Security
+
+- Plain-text credentials are released from memory sooner ([issue #144](https://github.com/ZanattaMichael/AzureDevOpsDsc/issues/144)).
+  - When the credential in use changes (sign-in, restore from the cache, token refresh),
+    `Add-AuthenticationHTTPHeader` forces one full garbage collection. It is never forced
+    per request. Set `AZDODSC_DISABLE_SECRET_GC` to `true` to turn it off.
+  - The previous credential is removed from the redaction list when it is replaced.
+    Every refreshed managed identity, service principal, certificate, Azure CLI and
+    workload identity federation token used to stay there, in plain text, for the life
+    of the process.
+  - The credential is registered for redaction only when it changes, instead of on every
+    request.
+  - `Get-AzManagedIdentityToken` now clears the token response (`$null = $response` did
+    not), and the cache restore paths clear the plain-text token once the token object is
+    built.
+
 ## [2.0.0] - 2026-11-16
 
 ### Removed

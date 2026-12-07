@@ -65,6 +65,10 @@ Function Add-AuthenticationHTTPHeader
                         }
                         $Global:DSCAZDO_AuthenticationToken = New-ManagedIdentityToken $tokenData
                         $Global:DSCAZDO_OrganizationName    = $organizationName
+                        # The token object holds it as a SecureString now; drop the plaintext so the
+                        # garbage collection below can reclaim it.
+                        $plainToken = $null
+                        $tokenData  = $null
                     }
                     elseif ($tokenType -eq 'PersonalAccessToken' -or $tokenType -eq 1)
                     {
@@ -201,7 +205,37 @@ Function Add-AuthenticationHTTPHeader
 
     # Register the credential itself, so its exact text is redacted from anything logged or
     # thrown from here on, whatever shape it has.
-    Register-AzDoSecretValue -Value (($headerValue -split ' ')[-1])
+    #
+    # Only when it differs from the credential sent last: after sign-in, after a restore from the
+    # cache and after a refresh. That is also the moment a credential has just been parsed, so:
+    #  - the previous credential is unregistered, otherwise the registry would keep every token
+    #    the process has ever used reachable for its whole life, and
+    #  - a full garbage collection is forced, so the plaintext left behind by parsing (the token
+    #    response, the restored cache values, the superseded token) is reclaimed now rather than
+    #    whenever the runtime gets round to it. It is never forced per request: with the caches
+    #    loaded a full collection can take hundreds of milliseconds (see issue #144).
+    $credential        = ($headerValue -split ' ')[-1]
+    $credentialChanged = $credential -cne $script:AzDoRegisteredAuthenticationSecret
+    if ($credentialChanged -and ($null -ne $script:AzDoRegisteredAuthenticationSecret))
+    {
+        Unregister-AzDoSecretValue -Value $script:AzDoRegisteredAuthenticationSecret
+    }
+    # Also registered again if the registry no longer has it, so redaction never depends on the
+    # registry and this function agreeing about what was registered.
+    if ($credentialChanged -or ($null -eq $script:AzDoKnownSecretValues) -or (-not $script:AzDoKnownSecretValues.Contains($credential)))
+    {
+        Register-AzDoSecretValue -Value $credential
+    }
+    if ($credentialChanged)
+    {
+        $script:AzDoRegisteredAuthenticationSecret = $credential
+    }
+    $credential = $null
+
+    if ($credentialChanged)
+    {
+        Invoke-AzDoSecretGarbageCollection
+    }
 
     Write-Verbose "[Add-AuthenticationHTTPHeader] Adding Header"
 

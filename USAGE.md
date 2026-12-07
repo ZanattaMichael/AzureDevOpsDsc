@@ -47,6 +47,7 @@ Nothing else is needed to use the module. The modules needed to build and test i
 | `AZDODSC_ALLOWED_API_HOSTS` | No | Extra hosts the credential may be sent to. |
 | `AZDODSC_REQUEST_TIMEOUT_SECONDS` | No | Request timeout. Default 300. |
 | `AZDODSC_MAX_RESPONSE_PAGES` | No | Most pages read for one listing. Default 10000. |
+| `AZDODSC_DISABLE_SECRET_GC` | No | `true` or `1` stops the full garbage collection the module forces when the credential changes. |
 | `AZDO_VERBOSELOGGING_FILEPATH`, `AZDO_WARNINGLOGGING_FILEPATH`, `AZDO_ERRORLOGGING_FILEPATH` | No | Files that receive verbose, warning and error messages. |
 
 Set them for every process that runs the module (a service, a scheduled task, a pipeline job, the
