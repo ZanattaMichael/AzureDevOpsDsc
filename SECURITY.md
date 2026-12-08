@@ -105,6 +105,7 @@ The module holds a credential that can administer an Azure DevOps organization, 
 
 - Every token type (personal access token, managed identity, service principal, certificate, Azure CLI, workload identity federation) keeps its token as a `SecureString` in a hidden property. It is converted to text only when the `Authorization` header is built.
 - The token's `Get()` method checks the call stack and throws unless it was called from the request path. This catches accidental use elsewhere in the module. It is not a security boundary.
+- When the credential in use changes (after sign-in, a restore from the cache, or a token refresh) the previous credential is removed from the redaction list, so an expired token is not kept for the life of the process, and a full garbage collection is forced so the plain-text copies left by parsing the token are reclaimed straight away. It is not forced on every request, because with the caches loaded a full collection can take hundreds of milliseconds. `AZDODSC_DISABLE_SECRET_GC=true` turns it off.
 
 ### On disk
 
@@ -146,6 +147,7 @@ The module holds a credential that can administer an Azure DevOps organization, 
 
 - Redaction recognises credential shapes and the secret values the module itself holds. A secret it was never given, with no recognisable shape and no label, or one shorter than eight characters, is not recognised. It is a safety net behind not logging secrets, not a guarantee.
 - Nothing protects against code running in the same process or as the same account: it can read the token directly.
+- Plain-text copies of a credential can stay in memory after the module has finished with them. A garbage collection frees memory without clearing it, so a copy is gone only once the runtime reuses that memory, and copies made inside `Invoke-RestMethod` and `HttpClient` for each request are outside the module's control. A memory dump of the process can contain the credential.
 - The cached API data held in memory is not encrypted: code in the same PowerShell process can reach any key the module holds, so encrypting it would protect nothing. On Linux and macOS the cache files are not encrypted either. On Windows a cache file is written unencrypted, with a warning, if DPAPI is unavailable.
 - These protections have been verified by unit tests, not by an independent audit.
 

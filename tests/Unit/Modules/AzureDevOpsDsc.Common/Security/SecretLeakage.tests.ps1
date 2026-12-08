@@ -281,7 +281,7 @@ Describe 'Secret leakage: behaviour' -Tag 'Unit', 'Security' {
         # Get-FunctionItem builds the file index that Import-Enums and Get-ClassFilePath read.
         $files = Get-FunctionItem @(
             'Invoke-AzDevOpsApiRestMethod.ps1', 'Add-AuthenticationHTTPHeader.ps1', 'Test-AzDevOpsApiHttpRequestHeader.ps1',
-            'Get-AzDevOpsApiVersion.ps1', 'Test-AzDoApiHost.ps1', 'Protect-AzDoSecretString.ps1', 'Register-AzDoSecretValue.ps1', 'Protect-AzDoCacheSecret.ps1',
+            'Get-AzDevOpsApiVersion.ps1', 'Test-AzDoApiHost.ps1', 'Protect-AzDoSecretString.ps1', 'Register-AzDoSecretValue.ps1', 'Unregister-AzDoSecretValue.ps1', 'Invoke-AzDoSecretGarbageCollection.ps1', 'Protect-AzDoCacheSecret.ps1',
             'Protect-AzDoCachePath.ps1', 'Test-AzDoIsWindows.ps1', 'Export-CacheObject.ps1', 'Get-AzDoCacheObjects.ps1', 'Set-CacheFileStamp.ps1', 'Test-CacheFileStamp.ps1',
             'ConvertTo-Base64String.ps1', 'ConvertFrom-AzDoSecureString.ps1', 'Add-AzDoLogFileEntry.ps1',
             'Get-AzServicePrincipalToken.ps1', 'Get-AzWorkloadIdentityFederationToken.ps1', 'Get-AzFederatedAssertion.ps1',

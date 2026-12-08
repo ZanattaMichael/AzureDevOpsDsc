@@ -180,6 +180,11 @@ class AzDevOpsDscResourceBase : AzDevOpsApiDscResourceBase
                             -FederatedTokenSource $tokenObject.federatedTokenSource `
                             -FederatedTokenFile $tokenObject.federatedTokenFile
                         $Global:DSCAZDO_OrganizationName = $organizationName
+                        # The token object holds it as a SecureString now. The first request
+                        # forces a garbage collection (Add-AuthenticationHTTPHeader), so drop the
+                        # plaintext here for it to be reclaimed.
+                        $plainToken = $null
+                        $tokenData  = $null
                     }
                 }
             }

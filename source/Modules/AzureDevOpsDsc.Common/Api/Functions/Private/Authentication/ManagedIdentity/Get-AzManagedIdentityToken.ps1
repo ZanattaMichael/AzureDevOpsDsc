@@ -70,6 +70,8 @@ Function Get-AzManagedIdentityToken
                         token_type   = [string]$cachedToken.token_type
                     }
                     $ManagedIdentity = New-ManagedIdentityToken $tokenData
+                    $plainToken = $null
+                    $tokenData  = $null
                     if (-not $Verify -or (Test-AzToken $ManagedIdentity))
                     {
                         return $ManagedIdentity
@@ -178,8 +180,9 @@ Function Get-AzManagedIdentityToken
 
     # TypeCast the response to a ManagedIdentityToken object
     $ManagedIdentity = New-ManagedIdentityToken $response
-    # Null the response
-    $null = $response
+    # Drop the response, which holds the access token in plain text. ('$null = $response' was a
+    # discard, not an assignment, and left it in place.)
+    $response = $null
 
     # Return the token if the verify switch is not set
     if (-not($verify))

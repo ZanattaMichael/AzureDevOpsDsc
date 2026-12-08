@@ -314,6 +314,9 @@ Function New-AzDoAuthenticationProvider
         {
             $Global:DSCAZDO_AuthenticationToken = Get-AzWorkloadIdentityFederationToken -OrganizationName $OrganizationName -TenantId $TenantId -ClientId $ClientId -FederatedToken $plainFederatedToken -Verify
         }
+
+        # Exchanged; drop the plaintext before the cache is initialised below.
+        $plainFederatedToken = $null
     }
 
     # Export the Token information to the Cache Directory

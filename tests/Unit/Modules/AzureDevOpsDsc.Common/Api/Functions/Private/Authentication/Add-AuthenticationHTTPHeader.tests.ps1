@@ -14,6 +14,7 @@ Describe "Add-AuthenticationHTTPHeader" -Tag "Unit", "Authentication" {
         . (Get-FunctionItem 'Assert-AzDoCachePathIsPrivate.ps1').FullName
         . (Get-FunctionItem 'Test-AzDoIsWindows.ps1').FullName
         . (Get-FunctionItem 'Register-AzDoSecretValue.ps1').FullName
+        . (Get-FunctionItem 'Unregister-AzDoSecretValue.ps1').FullName
         ForEach ($file in $files) {
             . $file.FullName
         }
@@ -26,6 +27,8 @@ Describe "Add-AuthenticationHTTPHeader" -Tag "Unit", "Authentication" {
         Mock -CommandName Update-AzServicePrincipalCertificate
         Mock -CommandName Update-AzCliToken
         Mock -CommandName Update-AzWorkloadIdentityFederation
+        # A real forced collection in every test would only slow the suite down.
+        Mock -CommandName Invoke-AzDoSecretGarbageCollection
 
     }
 
@@ -33,6 +36,15 @@ Describe "Add-AuthenticationHTTPHeader" -Tag "Unit", "Authentication" {
         # Reset the global variables before each test
         $Global:DSCAZDO_AuthenticationToken = $null
         $Global:DSCAZDO_OrganizationName = "TestOrg"
+        $script:AzDoRegisteredAuthenticationSecret = $null
+        $script:AzDoKnownSecretValues    = $null
+        $script:AzDoKnownSecretValueList = $null
+    }
+
+    AfterAll {
+        $script:AzDoRegisteredAuthenticationSecret = $null
+        $script:AzDoKnownSecretValues    = $null
+        $script:AzDoKnownSecretValueList = $null
     }
 
     It "Throws an error when the token is null" {
@@ -190,6 +202,70 @@ Describe "Add-AuthenticationHTTPHeader" -Tag "Unit", "Authentication" {
             Get = { return "dummyToken" }
         }
         { Add-AuthenticationHTTPHeader } | Should -Throw '*The authentication token type is not supported*'
+    }
+
+    Context 'When the credential changes (issue #144)' {
+
+        BeforeAll {
+            function New-TestToken ([String]$Value, [Bool]$Expired = $false)
+            {
+                $obj = [PSCustomObject]@{ tokenType = 'ManagedIdentity'; value = $Value; expired = $Expired }
+                $obj | Add-Member -MemberType ScriptMethod -Name Get -Value { return $this.value }
+                $obj | Add-Member -MemberType ScriptMethod -Name isExpired -Value { return $this.expired }
+                return $obj
+            }
+        }
+
+        It 'Registers the credential and forces one garbage collection on the first request' {
+            $Global:DSCAZDO_AuthenticationToken = New-TestToken -Value 'first-access-token-value'
+
+            $null = Add-AuthenticationHTTPHeader
+
+            $script:AzDoKnownSecretValues.Contains('first-access-token-value') | Should -BeTrue
+            $script:AzDoRegisteredAuthenticationSecret | Should -BeExactly 'first-access-token-value'
+            Should -Invoke -CommandName Invoke-AzDoSecretGarbageCollection -Exactly -Times 1 -Scope It
+        }
+
+        It 'Does not collect again while the same credential is sent' {
+            $Global:DSCAZDO_AuthenticationToken = New-TestToken -Value 'first-access-token-value'
+
+            $null = Add-AuthenticationHTTPHeader
+            $null = Add-AuthenticationHTTPHeader
+            $null = Add-AuthenticationHTTPHeader
+
+            Should -Invoke -CommandName Invoke-AzDoSecretGarbageCollection -Exactly -Times 1 -Scope It
+        }
+
+        It 'Unregisters the superseded token and collects again after a refresh' {
+            $Global:DSCAZDO_AuthenticationToken = New-TestToken -Value 'first-access-token-value'
+            $null = Add-AuthenticationHTTPHeader
+
+            $Global:DSCAZDO_AuthenticationToken.expired = $true
+            Mock -CommandName Update-AzManagedIdentity -MockWith {
+                $Global:DSCAZDO_AuthenticationToken = New-TestToken -Value 'second-access-token-value'
+            }
+
+            $result = Add-AuthenticationHTTPHeader
+
+            $result | Should -BeExactly 'Bearer second-access-token-value'
+            $script:AzDoKnownSecretValues.Contains('first-access-token-value')  | Should -BeFalse
+            $script:AzDoKnownSecretValues.Contains('second-access-token-value') | Should -BeTrue
+            $script:AzDoKnownSecretValueList | Should -Not -Contain 'first-access-token-value'
+            $script:AzDoRegisteredAuthenticationSecret | Should -BeExactly 'second-access-token-value'
+            Should -Invoke -CommandName Invoke-AzDoSecretGarbageCollection -Exactly -Times 2 -Scope It
+        }
+
+        It 'Registers the credential again, without collecting, if the registry lost it' {
+            $Global:DSCAZDO_AuthenticationToken = New-TestToken -Value 'first-access-token-value'
+            $null = Add-AuthenticationHTTPHeader
+
+            $script:AzDoKnownSecretValues    = $null
+            $script:AzDoKnownSecretValueList = $null
+            $null = Add-AuthenticationHTTPHeader
+
+            $script:AzDoKnownSecretValues.Contains('first-access-token-value') | Should -BeTrue
+            Should -Invoke -CommandName Invoke-AzDoSecretGarbageCollection -Exactly -Times 1 -Scope It
+        }
     }
 
 }
